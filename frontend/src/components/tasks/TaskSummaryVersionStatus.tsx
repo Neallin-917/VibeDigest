@@ -11,19 +11,20 @@ const copy = {
     failed: { en: 'Couldn’t check the English digest.', zh: 'Couldn’t check the Chinese digest.' },
     updateFailed: 'Couldn’t check for digest updates.', updateChecking: 'Checking for digest updates…',
     taskFailed: 'Couldn’t load task details.', taskChecking: 'Checking task details…',
-    checking: 'Checking this version…', recheck: 'Check again',
+    checking: 'Checking this version…', recheck: 'Check again', checkingAction: 'Checking…',
   },
   zh: {
     en: '正在准备英文版…', zh: '正在准备中文版…', unavailable: '这个语言版本暂时无法提供。',
     failed: { en: '暂时无法确认英文版。', zh: '暂时无法确认中文版。' },
     updateFailed: '暂时无法检查摘要更新。', updateChecking: '正在检查摘要更新…',
     taskFailed: '暂时无法读取任务详情。', taskChecking: '正在检查任务详情…',
-    checking: '正在检查此版本…', recheck: '重新检查',
+    checking: '正在检查此版本…', recheck: '重新检查', checkingAction: '正在检查…',
   },
 }
 
-export function DigestRecheckButton({ locale, checking, onRecheck, buttonRef }: {
+export function DigestRecheckButton({ locale, checking, onRecheck, buttonRef, showProgress = false }: {
   locale: Locale
+  showProgress?: boolean
   checking: boolean
   onRecheck: () => void
   buttonRef?: React.Ref<HTMLButtonElement>
@@ -31,7 +32,7 @@ export function DigestRecheckButton({ locale, checking, onRecheck, buttonRef }: 
   return (
     <Button ref={buttonRef} type="button" variant="link" size="sm" className="min-h-11 px-2" aria-busy={checking} aria-disabled={checking}
       onClick={() => { if (!checking) onRecheck() }}>
-      {copy[locale].recheck}
+      {checking && showProgress ? copy[locale].checkingAction : copy[locale].recheck}
     </Button>
   )
 }

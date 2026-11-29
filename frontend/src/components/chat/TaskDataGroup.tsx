@@ -662,7 +662,7 @@ function TaskDataGroupComponent({ taskStatus, live = false, onRetryTask }: TaskD
         {t(denied === 401 ? 'chat.inlineResult.authenticationRequired' : 'chat.inlineResult.accessDenied')}
       </p>
       {!detailAccessStatus && outputRecheck ? (
-        <DigestRecheckButton locale={locale} checking={outputRecheck === 'rechecking'}
+        <DigestRecheckButton locale={locale} showProgress checking={outputRecheck === 'rechecking'}
           onRecheck={() => recheckOutputs(!languageResolved)} buttonRef={rememberFocusedRemoval} />
       ) : null}
     </div>

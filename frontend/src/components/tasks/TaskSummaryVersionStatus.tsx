@@ -32,7 +32,16 @@ export function DigestRecheckButton({ locale, checking, onRecheck, buttonRef, sh
   return (
     <Button ref={buttonRef} type="button" variant="link" size="sm" className="min-h-11 px-2" aria-busy={checking} aria-disabled={checking}
       onClick={() => { if (!checking) onRecheck() }}>
-      {checking && showProgress ? copy[locale].checkingAction : copy[locale].recheck}
+      {showProgress ? (
+        <span className="inline-grid">
+          <span className="col-start-1 row-start-1" style={{ visibility: checking ? 'hidden' : 'visible' }}>
+            {copy[locale].recheck}
+          </span>
+          <span className="col-start-1 row-start-1" style={{ visibility: checking ? 'visible' : 'hidden' }}>
+            {copy[locale].checkingAction}
+          </span>
+        </span>
+      ) : copy[locale].recheck}
     </Button>
   )
 }

@@ -30,7 +30,7 @@ export function DigestRecheckButton({ locale, checking, onRecheck, buttonRef, sh
   buttonRef?: React.Ref<HTMLButtonElement>
 }) {
   return (
-    <Button ref={buttonRef} type="button" variant="link" size="sm" className="min-h-11 px-2" aria-busy={checking} aria-disabled={checking}
+    <Button ref={buttonRef} type="button" variant="link" size="sm" className="min-h-11 px-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[ButtonText]" aria-busy={checking} aria-disabled={checking}
       onClick={() => { if (!checking) onRecheck() }}>
       {showProgress ? (
         <span className="inline-grid">

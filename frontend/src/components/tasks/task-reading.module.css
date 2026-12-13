@@ -9,8 +9,6 @@
 .title { font-size: clamp(28px, 3.5vw, 44px); line-height: 1.2; letter-spacing: -.035em; font-weight: 600; text-wrap: balance; }
 .summary { min-width: 0; grid-row: 3; padding-top: 16px; }
 .source { display: flex; align-items: center; gap: 20px; padding: 18px 0; border-block: 1px solid var(--border); min-width: 0; }
-.source > a:first-of-type:has(img), .source > a:first-of-type:has(div) { width: 120px; flex-shrink: 0; }
-.source > a:last-child { min-width: 0; }
 .sections { margin-top: 40px; display: grid; gap: 40px; }
 .followUp { min-width: 0; scroll-margin-top: 128px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 24px; }
 .followUp > section { border-top: 0; padding-top: 0; }
@@ -22,7 +20,6 @@
   .desktopNavigation button { overflow-wrap: anywhere; }
   .mobileNavigation { display: none; }
   .introduction { margin-top: 36px; gap: 32px; }
-  .source > a:first-of-type:has(img), .source > a:first-of-type:has(div) { width: 140px; }
   .sections { margin-top: 56px; gap: 48px; }
   .followUp { padding: 32px; }
 }

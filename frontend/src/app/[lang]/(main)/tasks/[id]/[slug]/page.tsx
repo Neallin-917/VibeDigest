@@ -340,6 +340,11 @@ export default async function TaskDetailPage(props: Props) {
     const visualBlocks = structuredSummary?.uiBlocks ?? []
     const title = task.video_title || copy.processedVideo
     const displayTitle = ((ownerTask && structuredSummary?.title) || title).replaceAll("—", "-")
+    const sourceCover = task.thumbnail_url && (
+        <span className="block w-[120px] shrink-0 lg:w-[140px]" aria-hidden={originalSource ? true : undefined}>
+            <TaskSourceCover thumbnailUrl={task.thumbnail_url} title={displayTitle} />
+        </span>
+    )
     const status = normalizeTaskStatus(task.status)
     const sourceFailure = sourceFailureMessageKey(getOptionalString(task, "error_message"))
     const failureCopy = sourceFailure
@@ -505,13 +510,15 @@ export default async function TaskDetailPage(props: Props) {
                         </div>
                         <aside data-slot="task-source-media" className={readingStyles.source} aria-labelledby="task-source-title">
                             <h2 id="task-source-title" className="sr-only">{copy.source}</h2>
-                            <TaskSourceCover thumbnailUrl={task.thumbnail_url} videoUrl={task.video_url} title={displayTitle} />
-                            {originalSource && (
-                                <a href={originalSource.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm">
-                                    <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
-                                    {copy.original}
+                            {originalSource ? (
+                                <a href={originalSource.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-0 items-center gap-5 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm">
+                                    {sourceCover}
+                                    <span className="inline-flex min-w-0 items-center gap-2">
+                                        <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+                                        {copy.original}
+                                    </span>
                                 </a>
-                            )}
+                            ) : sourceCover}
                         </aside>
                     </div>
                 </header>

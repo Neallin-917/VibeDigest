@@ -144,7 +144,8 @@ function evidenceSourceLink(videoUrl: string | null | undefined, seconds?: numbe
         const [kind, id] = url.pathname.split("/").filter(Boolean)
         const privacyEmbed = (url.hostname === "youtube-nocookie.com" || url.hostname.endsWith(".youtube-nocookie.com"))
             && kind === "embed" && Boolean(id)
-        if ((privacyEmbed || supportedSource) && typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0) {
+        const isYouTubeVideo = supportedSource?.source === "youtube" || privacyEmbed
+        if (isYouTubeVideo && typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0) {
             const isShortLink = url.hostname.replace(/^www\./, "") === "youtu.be"
             if (!isShortLink && (kind === "shorts" || kind === "live")) {
                 url.searchParams.set("v", id)
@@ -158,9 +159,9 @@ function evidenceSourceLink(videoUrl: string | null | undefined, seconds?: numbe
                 url.hash = fragment.toString()
             }
             url.searchParams.set(embed ? "start" : "t", embed ? String(Math.floor(seconds)) : `${Math.floor(seconds)}s`)
-            return { href: url.href, time: formatTimestamp(seconds) }
+            return { href: url.href, time: formatTimestamp(seconds), isYouTubeVideo }
         }
-        return { href: url.href, time: null }
+        return { href: url.href, time: null, isYouTubeVideo }
     } catch {
         return null
     }
@@ -515,7 +516,7 @@ export default async function TaskDetailPage(props: Props) {
                                     {sourceCover}
                                     <span className="inline-flex min-w-0 items-center gap-2">
                                         <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
-                                        {copy.original}
+                                        {originalSource.isYouTubeVideo ? copy.original : copy.openSource}
                                     </span>
                                 </a>
                             ) : sourceCover}

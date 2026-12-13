@@ -221,6 +221,23 @@ describe("task reading navigation", () => {
     })
 
     it.each([
+        ["en", "https://podcasts.apple.com/episode/id1", "Open original source"],
+        ["zh", "https://podcasts.apple.com/episode/id1", "查看原始来源"],
+        ["en", "https://example.org/episodes/1", "Open original source"],
+        ["zh", "https://www.youtube.com/@channel", "查看原始来源"],
+        ["en", "https://www.youtube.com/watch?v=source", "Open Original Video"],
+        ["zh", "https://www.youtube-nocookie.com/embed/source", "打开原视频"],
+    ])("names the %s header source action for %s", async (lang, source, label) => {
+        db.task!.video_url = source
+        const nodes = elements(await TaskDetailPage(props(buildTaskSlug(db.task!.video_title as string), lang)))
+        const region = nodes.find(node => node.props["data-slot"] === "task-source-media")
+        const links = elements(region?.props.children).filter(node => node.type === "a")
+        expect(links).toHaveLength(1)
+        expect(links[0].props.href).toBe(source)
+        expect(treeText(links[0].props.children).trim()).toBe(label)
+    })
+
+    it.each([
         ["en", "https://www.youtube.com/watch?v=source", undefined, "https://www.youtube.com/watch?v=source", "Open original source"],
         ["zh", "https://www.youtube.com/watch?v=source", undefined, "https://www.youtube.com/watch?v=source", "查看原始来源"],
         ["en", "https://youtu.be/source?t=5s", 74.8, "https://youtu.be/source?t=74s", "Open source at 1:14"],

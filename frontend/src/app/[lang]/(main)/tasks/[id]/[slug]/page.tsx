@@ -6,13 +6,15 @@ import type { Metadata } from "next"
 import { redirect, permanentRedirect, notFound } from "next/navigation"
 import Link from "next/link"
 import ReactMarkdown from "react-markdown"
+import { publicDigestMarkdown } from "@/lib/public-digest-markdown"
 import remarkGfm from "remark-gfm"
 import { buildLocalizedPath } from "@/lib/seo"
 import {
-    buildDetailedSummaryMarkdownFromContent,
-    buildSummaryExcerptFromContent,
+    buildDetailedSummaryMarkdown,
+    buildSummaryMarkdown,
+    toPlainText,
+    truncateText,
     matchPublicSummaryOutput,
-    type SummaryOutputCandidate,
 } from "@/lib/summary-contract"
 import { Badge } from "@/components/ui/badge"
 import { Heading, Text } from "@/components/ui/typography"
@@ -222,7 +224,7 @@ const DETAIL_COPY = {
     },
 } as const
 
-const getTaskAndOutputs = cache(async (id: string, lang: string) => {
+async function loadTaskAndOutputs(id: string, lang: string) {
     if (shouldUseDemoFixtures() && isLocale(lang)) {
         const fixture = getDemoFixtureTask(id, lang)
         if (fixture) {
@@ -251,12 +253,25 @@ const getTaskAndOutputs = cache(async (id: string, lang: string) => {
 
     const { task_outputs, ...task } = data
     return { task, outputs: task_outputs as TaskOutput[] }
+}
+
+// Metadata and the page share one request-scoped read and language match.
+const getTaskAndOutputs = cache(async (id: string, lang: string) => {
+    const { task, outputs } = await loadTaskAndOutputs(id, lang)
+    const locale = isLocale(lang) ? lang : "en"
+    const publicSummary = matchPublicSummaryOutput(
+        outputs,
+        locale,
+        getOptionalString(task, "public_quality_flags.language"),
+        getOptionalValue(task, "public_quality_flags.available_languages")
+    )
+    return { task, outputs, publicSummary }
 })
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
     const params = await props.params;
     const { id, lang } = params
-    const { task, outputs } = await getTaskAndOutputs(id, lang)
+    const { task, publicSummary } = await getTaskAndOutputs(id, lang)
 
     if (!task) {
         return {
@@ -265,13 +280,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     }
 
     const locale = isLocale(lang) ? lang : "en"
-    const publicSummary = matchPublicSummaryOutput(
-        outputs as SummaryOutputCandidate[],
-        locale,
-        getOptionalString(task, "public_quality_flags.language"),
-        getOptionalValue(task, "public_quality_flags.available_languages")
-    )
-    const summaryText = publicSummary.output ? buildSummaryExcerptFromContent(publicSummary.output.content, 160, locale) : ""
+    const summaryText = publicSummary.summary ? truncateText(toPlainText(buildSummaryMarkdown(publicSummary.summary, locale)), 160) : ""
 
     return buildPublicTaskMetadata({
         locale,
@@ -289,7 +298,7 @@ export default async function TaskDetailPage(props: Props) {
     const { id, lang, slug } = params
     const locale = isLocale(lang) ? lang : "en"
     const copy = DETAIL_COPY[locale]
-    const { task, outputs } = await getTaskAndOutputs(id, lang)
+    const { task, outputs, publicSummary } = await getTaskAndOutputs(id, lang)
 
     if (!task) {
         notFound()
@@ -297,12 +306,6 @@ export default async function TaskDetailPage(props: Props) {
 
     // SLUG ENFORCEMENT
     const correctSlug = buildTaskSlug(task.video_title)
-    const publicSummary = matchPublicSummaryOutput(
-        outputs as SummaryOutputCandidate[],
-        locale,
-        getOptionalString(task, "public_quality_flags.language"),
-        getOptionalValue(task, "public_quality_flags.available_languages")
-    )
     if (slug !== correctSlug) {
         const href = `/${lang}/tasks/${id}/${correctSlug}${buildTaskReturnSuffix(returnState, locale)}`
         // Only publicly published, locale-matched digests are permanent aliases.
@@ -325,12 +328,10 @@ export default async function TaskDetailPage(props: Props) {
     const contentLocale = ownerTask ? previewLocale ?? explicitLocale ?? locale : locale
     const digest = ownerTask ? matchPublicSummaryOutput(outputs, contentLocale) : publicSummary
     const summaryOutput = digest.output
-    const detailedSummaryMarkdown = summaryOutput
-        ? buildDetailedSummaryMarkdownFromContent(summaryOutput.content, contentLocale)
-        : ""
     const structuredSummary = digest.summary
+    const detailedSummaryMarkdown = structuredSummary ? buildDetailedSummaryMarkdown(structuredSummary, contentLocale) : ""
     const hasSummary = Boolean(structuredSummary)
-    const summaryExcerpt = summaryOutput ? buildSummaryExcerptFromContent(summaryOutput.content, 200, contentLocale) : ""
+    const summaryExcerpt = structuredSummary ? truncateText(toPlainText(buildSummaryMarkdown(structuredSummary, contentLocale)), 200) : ""
     const leadSummary = structuredSummary?.tl_dr || structuredSummary?.overview || summaryExcerpt
     const keypoints = structuredSummary?.keypoints ?? []
     const originalSource = evidenceSourceLink(task.video_url)
@@ -607,7 +608,9 @@ export default async function TaskDetailPage(props: Props) {
                             <TaskContentDisclosure preview={summaryExcerpt} maxLines={24} moreLabel={copy.moreFull} lessLabel={copy.lessFull}>
                                 <div className="prose prose-sm max-w-none prose-slate dark:prose-invert md:prose-base">
                                     <ReactMarkdown
-                                        remarkPlugins={[remarkGfm]}
+                                        remarkPlugins={isPublicDigest && getOptionalValue(task, "is_deleted") === false
+                                            ? [remarkGfm, publicDigestMarkdown(id, locale)]
+                                            : [remarkGfm]}
                                         components={{
                                             h3: ({ node, ...props }) => {
                                                 void node

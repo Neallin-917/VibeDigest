@@ -6,6 +6,7 @@ import { COOKIE_NAME, DEFAULT_LOCALE, SUPPORTED_LOCALES, isLocale } from '@/lib/
 
 const PROTECTED_ROUTES = ['/history', '/settings']
 const PUBLIC_ROUTES = ['/login', '/auth', '/register', '/faq', '/explore', '/terms', '/privacy', '/about', '/chat']
+const PUBLIC_READ_PATH = /^\/(?:explore|topics\/[^/]+|tasks\/[^/]+(?:\/[^/]+)?)?\/?$/
 const CHAT_HISTORY_MESSAGES_PATH = /^\/api\/chat\/threads\/[^/]+\/messages$/
 const isLocalUiDemo = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_LOCAL_DEMO === '1'
 const LOCALE_HEADER = 'x-vd-locale'
@@ -78,7 +79,13 @@ export async function proxy(request: NextRequest) {
   // Chat renders from public examples and resolves the browser session after
   // hydration. Avoid an extra remote Auth round-trip before this public page
   // can render; API routes still refresh cookies and validate the user.
-  if (pathWithoutLocale === '/chat') {
+  // No session can be refreshed on a cookie-less public read. Task access
+  // still goes through the page's user-scoped RLS client, even for guests.
+  const anonymousRead = (request.method === 'GET' || request.method === 'HEAD')
+    && PUBLIC_READ_PATH.test(pathWithoutLocale)
+    && !request.headers.has('authorization')
+    && !request.cookies.getAll().some(({ name }) => name.startsWith('sb-'))
+  if (pathWithoutLocale === '/chat' || anonymousRead) {
     if (!pathLocale) {
       const detectedLocale = getLocale(request)
       const newUrl = new URL(`/${detectedLocale}${pathname}`, request.url)
@@ -130,5 +137,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|static/|brand/|robots\\.txt$|sitemap\\.xml$|[^/]+\\.(?:png|webp|jpg|svg|webmanifest)$).*)'],
 }

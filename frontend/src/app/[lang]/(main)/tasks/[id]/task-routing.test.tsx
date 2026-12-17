@@ -3,6 +3,9 @@ import { getDemoFixtureTask } from "@/components/templates/demoFixtures"
 import { buildTaskReturnSuffix } from "@/lib/task-navigation"
 import { buildTaskSlug } from "@/lib/task-path"
 import { isValidElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import ReactMarkdown from "react-markdown"
+import * as markdown from "@/lib/public-digest-markdown"
 
 vi.mock("@/env", () => ({ env: { NEXT_PUBLIC_APP_URL: "https://www.vibedigest.io" } }))
 
@@ -270,6 +273,28 @@ describe("task reading navigation", () => {
         }
         expect(link?.props.href).toBe(href)
         expect(treeText(link?.props.children)).toContain(label)
+    })
+
+    it("checks publication and task access again after a public digest warms the cache", async () => {
+        const plugin = vi.spyOn(markdown, "publicDigestMarkdown")
+        const slug = buildTaskSlug(db.task!.video_title as string)
+        try {
+            db.task!.is_deleted = false
+            const page = await TaskDetailPage(props(slug))
+            const body = elements(page).find(node => node.type === ReactMarkdown)!
+            expect(renderToStaticMarkup(<ReactMarkdown {...body.props} />)).toContain("<h")
+            expect(plugin).toHaveBeenCalledWith(id, "en")
+
+            db.task!.publication_status = "private"
+            await TaskDetailPage(props(slug))
+            Object.assign(db.task!, { is_demo: false, workload_kind: "user_submission" })
+            await TaskDetailPage(props(slug))
+            db.task = null
+            await expect(TaskDetailPage(props(slug))).rejects.toThrow("404")
+            expect(plugin).toHaveBeenCalledTimes(1)
+        } finally {
+            plugin.mockRestore()
+        }
     })
 
     it("links every reading entry to an actual rendered section, including key ideas", async () => {

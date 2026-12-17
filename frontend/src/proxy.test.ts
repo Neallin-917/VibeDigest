@@ -34,7 +34,8 @@ vi.mock('@formatjs/intl-localematcher', () => ({
     match: vi.fn(() => 'en'),
 }))
 
-import { proxy } from './proxy'
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
+import { config, proxy } from './proxy'
 
 function makeRequest(path: string, options?: { headers?: Record<string, string>, method?: string }): NextRequest {
   const url = new URL(path, 'http://localhost:3000')
@@ -51,6 +52,49 @@ describe('proxy', () => {
             response: NextResponse.next(),
             user: null,
             supabase: {}
+        })
+    })
+
+    describe('public page requests', () => {
+        it.each(['/robots.txt', '/sitemap.xml', '/brand/logo.svg', '/icon-192.png'])('excludes %s before invoking proxy', (url) => {
+            expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false)
+        })
+
+        it.each(['/ja/tasks/id/Dr.-Example', '/en/settings', '/api/chat', '/zh/tasks/id/title'])('keeps routing and session handling for %s', (url) => {
+            expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true)
+        })
+
+        it.each(['/zh', '/zh/explore', '/zh/topics/ai', '/zh/tasks/id', '/zh/tasks/id/title'])('skips session work and preserves the route locale for %s', async (path) => {
+            const response = await proxy(makeRequest(path, {
+                headers: { cookie: 'vd_locale=en; analytics=1', 'x-vd-locale': 'en' },
+            }))
+            expect(mockUpdateSession).not.toHaveBeenCalled()
+            expect(response.headers.get('x-middleware-request-x-vd-locale')).toBe('zh')
+            expect(response.status).toBe(200)
+        })
+
+        it('keeps the saved locale and query for anonymous HEAD redirects', async () => {
+            const response = await proxy(makeRequest('/?ref=home', {
+                method: 'HEAD', headers: { cookie: 'vd_locale=zh' },
+            }))
+            expect(mockUpdateSession).not.toHaveBeenCalled()
+            expect(response.headers.get('location')).toBe('http://localhost:3000/zh/?ref=home')
+        })
+
+        it.each(['sb-test-auth-token', 'sb-test-auth-token.0'])('refreshes %s and forwards renewed cookies', async (name) => {
+            const refreshed = NextResponse.next()
+            refreshed.cookies.set(name, 'renewed')
+            mockUpdateSession.mockResolvedValue({ response: refreshed, user: { id: '123' } })
+            const response = await proxy(makeRequest('/en/tasks/id/title', {
+                headers: { cookie: name + '=old' },
+            }))
+            expect(mockUpdateSession).toHaveBeenCalledOnce()
+            expect(response.cookies.get(name)?.value).toBe('renewed')
+        })
+
+        it.each(['/en/explore', '/en/tasks/id/title'])('keeps session checks for POST %s', async (path) => {
+            await proxy(makeRequest(path, { method: 'POST' }))
+            expect(mockUpdateSession).toHaveBeenCalledOnce()
         })
     })
 

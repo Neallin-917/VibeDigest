@@ -127,6 +127,20 @@ New Coinbase charges are retired. Existing orders and signed Coinbase callbacks 
 retained for historical reconciliation; this change neither deletes old accounting
 records nor rewrites historical crypto subscription entitlements.
 
-### Private engagement events
+## Caption failure refunds
+
+`vibedigest_private.task_submission_debits` records each new submission's guest,
+monthly or top-up debit inside the canonical submission transaction. The private
+`fail_caption_task` function fails task/output state and refunds the receipt once.
+Monthly refunds match the recorded allowance period and entitlement; an expired
+allowance never reduces a new period's usage. Top-up and guest balances are
+restored according to the recorded debit source. Historical tasks without a
+receipt are never assigned an inferred refund.
+
+Task/output triggers reject retries of terminal caption/source failures so a
+refunded task cannot run without a debit. A fresh submission can try captions
+that have since become available and follows normal quota accounting.
+
+## Private engagement events
 
 `vibedigest_private.ops_engagement_events` stores first-party authenticated `visit`, `result_view`, and `engaged_read` observations. The private definer validates `auth.uid()`, reviewed exclusions, task ownership and eligible completed user tasks; the public RPC is an invoker wrapper. Tables are not readable/writable by client roles. `ops_engagement_config.started_at` records explicit production activation. Frontend `/api/engagement` uses the verified user's Supabase session and restricts production origin; summary visibility instrumentation reports foreground reading. Metric definitions and activation procedure are owned by `docs/RUNBOOK.md`.

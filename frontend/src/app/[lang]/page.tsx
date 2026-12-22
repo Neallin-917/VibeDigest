@@ -83,8 +83,8 @@ export default async function LandingPage({ params }: { params: Promise<{ lang: 
 
         <section id="agent-output" aria-labelledby="community-title" className="scroll-mt-6 px-5 pt-12 sm:px-6 md:pt-24">
           <div className="mx-auto max-w-[1184px]">
-            <div className="mb-7 flex items-center justify-between gap-4 sm:items-end sm:gap-6">
-              <h2 id="community-title" className="max-w-[220px] text-[25px] font-semibold leading-tight tracking-[-0.035em] text-foreground sm:max-w-none sm:text-[32px]">
+            <div className="mb-8 flex items-center justify-between gap-4 sm:items-end sm:gap-6">
+              <h2 id="community-title" className="max-w-[220px] text-2xl font-semibold leading-tight tracking-[-0.035em] text-foreground sm:max-w-none sm:text-[32px]">
                 {t("landing.communityTitle")}
               </h2>
               <Link href={`/${locale}/explore`} className="inline-flex min-h-11 shrink-0 items-center gap-2 text-xs font-semibold text-primary-strong hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-primary sm:text-sm">

@@ -68,6 +68,8 @@ function Question({
     <motion.button
       id={ids.question}
       type="button"
+      // Keep the same tab order when reduced motion disables the tap gesture.
+      tabIndex={0}
       data-slot="faq-question"
       aria-expanded={open}
       aria-controls={open ? ids.answer : undefined}

@@ -60,8 +60,8 @@ export function PricingSection() {
     return (
         <section id="pricing" className="scroll-mt-6 px-5 pt-12 sm:px-6 md:pt-24">
             <div className="mx-auto max-w-[1184px]">
-                <div className="mb-7 max-w-2xl">
-                    <Heading as="h2" className="text-[25px] sm:text-[32px] font-semibold leading-tight tracking-[-0.038em] text-foreground">
+                <div className="mb-8 max-w-2xl">
+                    <Heading as="h2" className="text-2xl sm:text-[32px] font-semibold leading-tight tracking-[-0.038em] text-foreground">
                         {t("landing.simplePricing")}
                     </Heading>
                 </div>
@@ -69,7 +69,7 @@ export function PricingSection() {
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                     {plans.map((plan) => (
                         <article key={plan.key} className={cn(
-                            "landing-plan flex flex-col rounded-[20px] border p-6 md:p-8",
+                            "landing-plan flex flex-col rounded-2xl border p-6 md:p-8",
                             plan.key === "pro" ? "landing-plan-pro border-primary-strong bg-primary-strong" : "border-border bg-surface"
                         )}>
                             <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
@@ -96,7 +96,7 @@ export function PricingSection() {
                             <p className="mb-[22px] mt-7 border-t border-border pt-5 text-[13px] font-medium text-foreground">{plan.features[0]}</p>
                             <Button variant={plan.key === "pro" ? "default" : "outline"}
                                 onClick={() => handlePlanClick(plan.key)}
-                                className={cn("mt-auto min-h-11 w-full rounded-[9px] text-[13px] font-semibold",
+                                className={cn("mt-auto min-h-11 w-full rounded-xl text-[13px] font-semibold",
                                     plan.key === "pro" ? "bg-primary-strong text-primary-foreground hover:bg-primary" : "border-border bg-transparent text-foreground hover:bg-secondary")}
                             >{plan.cta}<ArrowRight className="size-4" aria-hidden="true" /></Button>
                         </article>

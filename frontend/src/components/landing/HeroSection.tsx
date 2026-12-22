@@ -5,7 +5,6 @@ import { ChatInput } from "@/components/chat/ChatInput"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { v4 as uuidv4 } from "uuid"
-import { cn } from "@/lib/utils"
 import { getSupportedUrlDetails } from "@/lib/urls"
 import { trackGrowthEvent } from "@/lib/growth-events"
 import { useCurrentUserQuery } from "@/hooks/useAccountQueries"
@@ -58,19 +57,17 @@ export function HeroSection() {
     }
 
     return (
-        <section id="hero" className="px-5 pt-10 sm:px-6 md:pt-16">
+        <section id="hero" className="px-5 pt-8 sm:px-6 md:pt-14">
             <div className="mx-auto w-full max-w-[1184px]">
-                <div className="mx-auto max-w-[1184px] text-center">
-                    <h1 className={cn(
-                        "font-semibold text-foreground md:text-[clamp(36px,4.4vw,64px)] md:leading-[1.12] md:tracking-[-2.3px]",
-                        locale === "zh"
-                            ? "text-[32px] leading-[1.25] tracking-[-1.1px] max-[359px]:text-[29px]"
-                            : "text-[30px] leading-[1.18] tracking-[-1.1px] max-[359px]:text-[27px]"
-                    )}>
-                        <span className="block">{t("landing.titlePrefix")}</span>
-                        <span className="block text-primary">{t("landing.titleEmphasis")}</span>
+                <div className="text-center">
+                    <h1 className="landing-title" lang={locale}>
+                        <span>{t("landing.titlePrefix")}</span>{" "}
+                        <span className="text-primary-strong">{t("landing.titleEmphasis")}</span>
                     </h1>
-                    <div className="mx-auto mt-[22px] w-full max-w-[720px] md:mt-10">
+                    <p className="mx-auto mt-4 max-w-2xl text-balance text-base leading-6 text-foreground-soft md:text-lg md:leading-7">
+                        {t("landing.value")}
+                    </p>
+                    <div className="mx-auto mt-6 w-full max-w-2xl text-left">
                         <ChatInput
                             variant="landing"
                             onSubmit={handleHeroSubmit}
@@ -82,7 +79,7 @@ export function HeroSection() {
                         />
                     </div>
                 </div>
-                <div className="mt-12 md:mt-14">
+                <div className="mt-8 md:mt-12">
                     <DigestPreview />
                 </div>
             </div>

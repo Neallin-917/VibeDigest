@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useRef, useState } from 'react'
-import { ArrowRight, ArrowUp, Square } from 'lucide-react'
+import { ArrowRight, ArrowUp, Link2, Square } from 'lucide-react'
 import { cva } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/components/i18n/I18nProvider'
@@ -107,7 +107,7 @@ export function ChatInput({
           onSubmit={handleSubmit}
           className={cn(
             "relative p-2 pl-6 flex items-center gap-3 ring-1 motion-safe:transition-all motion-safe:duration-300",
-            isLanding ? "rounded-xl gap-1.5 pl-[13px] md:gap-3 md:pl-5 max-[359px]:pl-2.5" : variant === "embedded" ? "rounded-2xl" : "rounded-[2rem]",
+            isLanding ? "rounded-2xl gap-2 pl-4 sm:gap-4 sm:pl-6 shadow-[var(--shadow-soft)] focus-within:ring-2 focus-within:ring-primary" : variant === "embedded" ? "rounded-2xl" : "rounded-[2rem]",
             "bg-card/80 ring-border",
             !isLanding && "shadow-[var(--shadow-soft)]",
             
@@ -115,6 +115,7 @@ export function ChatInput({
             isFocused && "ring-primary/35 shadow-[var(--shadow-focus)]"
           )}
         >
+          {isLanding && <Link2 aria-hidden="true" className="hidden size-5 shrink-0 text-primary sm:block" />}
           <div className="flex-1 min-w-0">
             <input
               ref={inputRef}
@@ -133,7 +134,7 @@ export function ChatInput({
                 "w-full border-none bg-transparent text-foreground focus:outline-none focus:ring-0",
                 "py-3.5 text-base font-medium tracking-wide",
                 "placeholder:text-foreground-subtle",
-                isLanding && "h-[42px] py-0 text-base font-normal tracking-normal"
+                isLanding && "h-12 py-0 text-base font-normal tracking-normal"
               )}
               placeholder={placeholder ?? t('chat.inputPlaceholder') ?? "Ask anything or paste a URL..."}
               disabled={disabled}
@@ -148,12 +149,12 @@ export function ChatInput({
             disabled={(!input.trim() && !isStopMode) || (isBusy && !isStopMode) || (disabled && !isStopMode)}
             className={cn(
               "mr-1 flex size-11 shrink-0 items-center justify-center rounded-[1.2rem] p-0 shadow-sm transition-colors duration-200 active:scale-95",
-              isLanding && "mr-0 h-11 w-auto gap-2 rounded-lg px-3 text-xs font-semibold md:px-[21px] max-[359px]:px-2.5 max-[359px]:text-[11px]",
+              isLanding && "mr-0 h-12 w-auto gap-2 rounded-xl px-4 text-sm font-semibold sm:px-6 max-[360px]:px-2 motion-reduce:transition-none motion-reduce:active:scale-100",
               isStopMode
                 ? "bg-foreground text-primary-foreground hover:bg-foreground-soft"
                 : (input.trim() && !isLoading && !disabled
                   ? "bg-primary-strong text-primary-foreground shadow-[var(--shadow-action)] hover:bg-primary"
-                  : isLanding ? "cursor-not-allowed bg-primary-strong/80 text-primary-foreground shadow-none" : "cursor-not-allowed bg-muted/70 text-foreground-subtle shadow-none")
+                  : isLanding ? "cursor-not-allowed bg-primary-strong/90 text-primary-foreground shadow-none" : "cursor-not-allowed bg-muted/70 text-foreground-subtle shadow-none")
             )}
             aria-label={isStopMode ? t('chat.stopGeneration') : isLanding ? t('landing.createDigest') : t('chat.sendMessage')}
             aria-busy={isBusy || undefined}

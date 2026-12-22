@@ -1,5 +1,21 @@
-/* Approved full-content composition; shared colors live in globals.css. */
-.landing-design .landing-digest { box-shadow: 0 20px 65px -40px rgb(36 49 40 / 20%); }
+.landing-title {
+  font: 500 clamp(2.5rem, 6vw, 5.5rem)/1.08 Georgia, "Songti SC", "Source Han Serif SC", serif;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.landing-title:lang(en) span:last-child { font-style: italic; }
+.landing-title:lang(zh) {
+  font-size: clamp(2.25rem, 5vw, 4.5rem);
+  line-height: 1.2;
+  letter-spacing: -.03em;
+}
+@media (max-width: 639px) {
+  .landing-title span { display: block; }
+}
+.landing-design .landing-digest {
+  box-shadow: 0 1px 3px rgb(36 49 40 / 6%), 0 16px 48px -24px rgb(36 49 40 / 20%);
+}
+.landing-digest a:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 .landing-design .landing-plan-pro {
   --foreground: #fbfaf5;
   --foreground-soft: #d9e2d5;
@@ -22,37 +38,25 @@
 /* Preserve all eight library entries on every screen, with compact covers. */
 .landing-design #agent-output article { border: 0; }
 .landing-design #agent-output article > a { display: block; padding: 0; }
-.landing-design #agent-output article > a > div:first-child { aspect-ratio: 16 / 10; }
-.landing-design #agent-output article > a > div:last-child { padding-top: 12px; }
-.landing-design #agent-output article h3 { display: block; overflow: visible; -webkit-line-clamp: unset; }
+.landing-design #agent-output article > a > div:first-child { aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; }
+.landing-design #agent-output article > a > div:last-child { padding-top: 16px; }
+.landing-design #agent-output article h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 3em;
+}
 @media (max-width: 639px) {
-  .landing-design #agent-output article h3 { font-size: 12px; line-height: 1.6; }
-  .landing-design #agent-output article p { font-size: 10px; }
-  .landing-faq-bubbles [data-slot="faq-question"] { padding: 13px 16px; }
+  .landing-design #agent-output article h3 { font-size: 14px; }
+  .landing-design #agent-output article p { font-size: 12px; }
+  .landing-faq-bubbles [data-slot="faq-question"] { padding: 12px 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .landing-design #hero { animation: landing-arrive .5s both; }
-  .landing-design .landing-digest { animation: landing-arrive .65s .08s both; }
-  @keyframes landing-arrive { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-}
-
-/* Desktop sections share a 1184px canvas and 24px gutters.
-   Four library columns, three feature columns and two pricing columns
-   are subdivisions of the same twelve-column grid. */
-@media (min-width: 768px) {
-  .landing-features-grid > div + div::before {
-    content: "";
-    position: absolute;
-    left: -12px;
-    inset-block: 0;
-    width: 1px;
-    background: var(--border);
-  }
-}
-@media (min-width: 1024px) {
-  .landing-design .landing-digest > div:first-of-type {
-    grid-template-columns: calc((100% + 24px) / 4) minmax(0, 1fr);
-  }
+  .landing-design .landing-digest { animation: landing-arrive .28s ease-out; }
+  @keyframes landing-arrive { from { transform: translateY(6px); } to { transform: none; } }
 }
 
 /* Keep the featured plan and FAQ within the neutral dark surface hierarchy. */

@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from pathlib import Path
 from uuid import UUID
 
@@ -41,6 +42,7 @@ class ScopedCatalogSummaryQueue(PostgresTaskQueue):
     ) -> list[QueuedJob]:
         if quantity != 1:
             raise ValueError("Scoped catalog reads require quantity=1")
+        read_started = time.monotonic()
         rows = self.db._execute_query(
             f'''
             SELECT delivery.* FROM (
@@ -76,6 +78,7 @@ class ScopedCatalogSummaryQueue(PostgresTaskQueue):
         return [
             QueuedJob(
                 message_id=int(row["msg_id"]),
+                lease_deadline=read_started + visibility_timeout_seconds,
                 read_count=int(row["read_ct"]),
                 message=json.loads(row["message"])
                 if isinstance(row["message"], str)

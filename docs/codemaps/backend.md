@@ -168,10 +168,7 @@ its recorded debit once. Requested provider errors stay in server logs; clients
 receive a stable caption/source failure code. Completed historical evidence is
 still reusable. The Agent plugin follows the same caption-only boundary.
 
-`task_submission_debits` records guest, monthly or top-up consumption inside the
-canonical submission transaction. Refunds never decrement another billing
-period's usage, never infer historical debit sources, and never enable a free
-retry of the refunded task. A new submission may try newly available captions.
+The debit receipt and refund contract are owned by the [Data Codemap](data.md#caption-failure-refunds).
 
 ## Delivery and Concurrency
 

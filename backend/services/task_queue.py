@@ -1,5 +1,7 @@
 import json
 import os
+import re
+import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import UUID
@@ -31,6 +33,9 @@ class QueuedJob:
     message_id: int
     read_count: int
     message: dict[str, Any]
+    # Conservative local deadline: starts before the database read, not after
+    # its response. The database still decides whether a renewal is valid.
+    lease_deadline: float | None = None
 
     @property
     def job_id(self) -> str:
@@ -261,6 +266,7 @@ class PostgresTaskQueue:
         max_poll_seconds: int = 5,
         poll_interval_ms: int = 250,
     ) -> list[QueuedJob]:
+        read_started = time.monotonic()
         rows = self.db._execute_query(
             """
             SELECT *
@@ -293,6 +299,7 @@ class PostgresTaskQueue:
                     message_id=int(row["msg_id"]),
                     read_count=int(row["read_ct"]),
                     message=message,
+                    lease_deadline=read_started + visibility_timeout_seconds,
                 )
             )
         return jobs
@@ -383,3 +390,46 @@ class PostgresTaskQueue:
         )
         if not rows:
             raise RuntimeError(f"Queue lease was lost for message {message_id}")
+
+    def _locked_delivery(self) -> str:
+        """Only the current, unexpired delivery may mutate its queue row."""
+        if not re.fullmatch(r"[a-zA-Z0-9_]+", self.queue_name):
+            raise ValueError("Invalid queue name")
+        return f"""
+            WITH delivery AS MATERIALIZED (
+                SELECT msg_id FROM pgmq."q_{self.queue_name}"
+                 WHERE msg_id = :message_id AND read_ct = :read_count
+                   AND message->>'job_id' = :job_id
+                   AND vt > clock_timestamp()
+                 FOR UPDATE SKIP LOCKED
+            )
+        """
+
+    def _delivery_params(self, job: QueuedJob) -> dict[str, Any]:
+        return {"queue_name": self.queue_name, "message_id": job.message_id,
+                "read_count": job.read_count, "job_id": job.job_id}
+
+    def renew_delivery(self, job: QueuedJob, seconds_from_now: int) -> None:
+        rows = self.db._execute_query(
+            self._locked_delivery() + """
+            SELECT renewed.* FROM delivery
+            CROSS JOIN LATERAL pgmq.set_vt(
+                :queue_name, delivery.msg_id, :seconds_from_now
+            ) renewed
+            """,
+            {**self._delivery_params(job), "seconds_from_now": seconds_from_now},
+        )
+        if not rows:
+            raise RuntimeError(f"Queue lease was lost for message {job.message_id}")
+
+    def archive_delivery(self, job: QueuedJob, status: str) -> None:
+        rows = self.db._execute_query(
+            self._locked_delivery() + """
+            SELECT vibedigest_private.complete_queue_job(
+                CAST(:job_id AS uuid), :queue_name, delivery.msg_id, :status
+            ) AS archived FROM delivery
+            """,
+            {**self._delivery_params(job), "status": status},
+        )
+        if not rows or not rows[0]["archived"]:
+            raise RuntimeError(f"Queue lease was lost for message {job.message_id}")

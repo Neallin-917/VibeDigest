@@ -17,6 +17,15 @@ def test_fail_caption_task_requires_confirmed_transaction(db_client_instance, ro
         assert execute.call_args.args[1]["task_id"] == "task-1"
 
 
+def test_trusted_runner_uses_fresh_bounded_connections(monkeypatch):
+    from sqlalchemy.pool import NullPool
+    monkeypatch.setenv("WORKER_PROFILE", "trusted_codex")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+pg8000://test:test@localhost/test")
+    with patch("db_client.create_engine") as engine:
+        DBClient()
+    assert engine.call_args.kwargs["poolclass"] is NullPool
+    assert engine.call_args.kwargs["connect_args"]["timeout"] == 15
+    assert "pool_size" not in engine.call_args.kwargs
 
 @pytest.fixture
 def mock_engine():

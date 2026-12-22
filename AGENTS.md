@@ -27,6 +27,7 @@ Use one owner per fact. Refer to the owning file instead of copying facts into m
 | Fact | Owner |
 | --- | --- |
 | AI rules, repo guardrails, validation rules | `AGENTS.md` |
+| User-facing experience requirements and UI iteration acceptance | [Product experience](docs/product-experience.md) |
 | Development setup and core commands | `README.md` |
 | Development workflow and PR expectations | `CONTRIBUTING.md` |
 | Deployment, rollback, monitoring | `docs/RUNBOOK.md` |
@@ -35,6 +36,8 @@ Use one owner per fact. Refer to the owning file instead of copying facts into m
 | Customer-visible plans, prices, quotas, and top-ups | `config/customer-plan-catalog.json` |
 
 ## Quick Reference
+
+For UI changes, select the affected journeys in [Product experience](docs/product-experience.md) and verify their observable outcomes.
 
 | Command                | Purpose                  |
 | ---------------------- | ------------------------ |

@@ -9,6 +9,7 @@ import os
 import re
 import signal
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from dependencies import get_db_client
+from pg8000.exceptions import InterfaceError
 from services.codex_preflight import verify_codex_subscription
 from services.execution_policy import (
     ExecutionProfile,
@@ -30,6 +32,7 @@ from services.job_handlers import (
     run_pipeline,
 )
 from services.task_queue import JOB_SCHEMA_VERSION, PostgresTaskQueue, QueuedJob
+from sqlalchemy.exc import DBAPIError
 
 from config import settings
 
@@ -92,6 +95,17 @@ class WorkerConfig:
         )
 
 
+async def _batch_io(callback, *args):
+    # A thread cannot be cancelled. Join it before the runner finalizes its
+    # receipt and releases the consumer lock, including during a queue read.
+    task = asyncio.create_task(asyncio.to_thread(callback, *args))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.gather(task, return_exceptions=True)
+        raise
+
+
 class TaskWorker:
     def __init__(
         self,
@@ -102,16 +116,25 @@ class TaskWorker:
         self.queue = queue
         self.config = config
         self.profile = profile or resolve_worker_profile(WorkerProfile.HOSTED_API)
+        self.on_delivery: Callable[[QueuedJob], None] | None = None
+        self.on_processed: Callable[[QueuedJob], None] | None = None
 
     async def run_once(self) -> bool:
-        jobs = await asyncio.to_thread(
-            self.queue.read,
-            visibility_timeout_seconds=self.config.visibility_timeout_seconds,
-            max_poll_seconds=self.config.max_poll_seconds,
-        )
+        def claim():
+            jobs = self.queue.read(
+                visibility_timeout_seconds=self.config.visibility_timeout_seconds,
+                max_poll_seconds=self.config.max_poll_seconds,
+            )
+            if jobs and self.on_delivery:
+                self.on_delivery(jobs[0])
+            return jobs
+
+        jobs = await _batch_io(claim) if self.on_delivery else await asyncio.to_thread(claim)
         if not jobs:
             return False
         await self._process(jobs[0])
+        if self.on_processed:
+            await _batch_io(self.on_processed, jobs[0])
         return True
 
     async def _process(self, job: QueuedJob) -> None:
@@ -144,9 +167,7 @@ class TaskWorker:
             logger.exception("Queue lease lost for message %s", job.message_id)
             raise
         except DeferredJobError as exc:
-            await asyncio.to_thread(
-                self.queue.set_visibility, job.message_id, exc.seconds
-            )
+            await self._defer(job, exc.seconds)
         except (PermanentJobError, NonRetryableJobError) as exc:
             logger.warning("Rejecting permanent queue job %s: %s", job.message_id, exc)
             await self._mark_permanently_failed(job.message, str(exc))
@@ -163,17 +184,19 @@ class TaskWorker:
             else:
                 retry_delay = min(30 * (2 ** max(job.read_count - 1, 0)), 300)
                 try:
-                    await asyncio.to_thread(
-                        self.queue.set_visibility,
-                        job.message_id,
-                        retry_delay,
-                    )
+                    await self._defer(job, retry_delay)
                 except Exception as lease_error:
                     raise LeaseLostError(
                         f"Failed to defer message {job.message_id}"
                     ) from lease_error
         else:
             await self._archive(job, job_id=job_id, status="completed")
+
+    async def _defer(self, job: QueuedJob, seconds: int) -> None:
+        if self.profile.name == WorkerProfile.TRUSTED_CODEX:
+            await asyncio.to_thread(self.queue.renew_delivery, job, seconds)
+        else:
+            await asyncio.to_thread(self.queue.set_visibility, job.message_id, seconds)
 
     async def _has_exhausted_attempts(self, job: QueuedJob) -> bool:
         return job.read_count >= self.config.max_attempts
@@ -182,37 +205,38 @@ class TaskWorker:
         stop_event = asyncio.Event()
         dispatch_task = asyncio.create_task(self._dispatch_with_timeout(job.message))
         heartbeat_task = asyncio.create_task(
-            self._heartbeat(job.message_id, stop_event)
+            self._heartbeat(job, stop_event)
         )
         try:
             done, _ = await asyncio.wait(
                 {dispatch_task, heartbeat_task},
                 return_when=asyncio.FIRST_COMPLETED,
             )
-            if heartbeat_task in done:
-                heartbeat_error = heartbeat_task.exception()
-                if not dispatch_task.done():
-                    dispatch_task.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await dispatch_task
-                if heartbeat_error:
-                    raise LeaseLostError(
-                        f"Heartbeat failed for message {job.message_id}"
-                    ) from heartbeat_error
-                raise LeaseLostError(
-                    f"Heartbeat stopped unexpectedly for message {job.message_id}"
-                )
-            await dispatch_task
         finally:
             stop_event.set()
-            if not heartbeat_task.done():
-                await heartbeat_task
+            if not dispatch_task.done():
+                dispatch_task.cancel()
+            await asyncio.gather(dispatch_task, heartbeat_task, return_exceptions=True)
+
+        # A late renewal failure takes priority over dispatch success or a
+        # retryable exception. A stale consumer may neither archive nor defer.
+        if heartbeat_task.cancelled() or heartbeat_task.exception() is not None:
+            cause = None if heartbeat_task.cancelled() else heartbeat_task.exception()
+            raise LeaseLostError(f"Heartbeat failed for message {job.message_id}") from cause
+        if heartbeat_task in done:
+            raise LeaseLostError(f"Heartbeat stopped unexpectedly for message {job.message_id}")
+        await dispatch_task
 
     async def _dispatch_with_timeout(self, message: dict[str, Any]) -> None:
+        execution_timeout = asyncio.timeout(self.config.execution_timeout_seconds)
         try:
-            async with asyncio.timeout(self.config.execution_timeout_seconds):
+            async with execution_timeout:
                 await self._dispatch(message)
         except TimeoutError as exc:
+            if not execution_timeout.expired():
+                # Socket/DB timeouts inside the pipeline are not evidence that
+                # the worker's whole-job deadline expired.
+                raise
             raise RuntimeError(
                 "Queue job exceeded execution timeout "
                 f"({self.config.execution_timeout_seconds}s)"
@@ -280,21 +304,58 @@ class TaskWorker:
 
     async def _heartbeat(
         self,
-        message_id: int,
+        job: QueuedJob,
         stop_event: asyncio.Event,
     ) -> None:
+        lease_deadline = job.lease_deadline
         while not stop_event.is_set():
+            interval = self.config.heartbeat_interval_seconds
+            if self.profile.name == WorkerProfile.TRUSTED_CODEX and lease_deadline is not None:
+                # Long polls and slow claims consume some of the initial lease.
+                interval = min(interval, max(0, (lease_deadline - time.monotonic()) / 2))
             try:
-                await asyncio.wait_for(
-                    stop_event.wait(),
-                    timeout=self.config.heartbeat_interval_seconds,
-                )
+                await asyncio.wait_for(stop_event.wait(), timeout=interval)
             except TimeoutError:
-                await asyncio.to_thread(
-                    self.queue.set_visibility,
-                    message_id,
-                    self.config.visibility_timeout_seconds,
-                )
+                if self.profile.name != WorkerProfile.TRUSTED_CODEX:
+                    await asyncio.to_thread(
+                        self.queue.set_visibility, job.message_id,
+                        self.config.visibility_timeout_seconds,
+                    )
+                    continue
+                # Only retry a guarded, idempotent renewal. Never retry claims,
+                # task transactions or an already expired/reassigned lease.
+                recovery_deadline = time.monotonic() + 120
+                if lease_deadline is not None:
+                    reserve = min(30, self.config.visibility_timeout_seconds / 10)
+                    recovery_deadline = min(recovery_deadline, lease_deadline - reserve)
+                attempt = 0
+                while True:
+                    if time.monotonic() >= recovery_deadline:
+                        raise LeaseLostError("Lease recovery budget exhausted") from None
+                    renewal_started = time.monotonic()
+                    try:
+                        async with asyncio.timeout(recovery_deadline - renewal_started):
+                            await asyncio.to_thread(
+                                self.queue.renew_delivery, job,
+                                self.config.visibility_timeout_seconds,
+                            )
+                        lease_deadline = renewal_started + self.config.visibility_timeout_seconds
+                        break
+                    except (DBAPIError, InterfaceError, OSError) as exc:
+                        original = getattr(exc, "orig", exc)
+                        transient = isinstance(original, (InterfaceError, OSError)) or (
+                            isinstance(exc, DBAPIError) and exc.connection_invalidated
+                        )
+                        attempt += 1
+                        delay = min(2 ** min(attempt - 1, 4), 10)
+                        if (not transient or (job.lease_deadline is None and attempt >= 3)
+                                or time.monotonic() + delay + 15 >= recovery_deadline):
+                            raise
+                        logger.warning("Retrying catalog lease renewal for message %s (attempt %s)",
+                                       job.message_id, attempt + 1)
+                        await asyncio.sleep(delay)
+                        if stop_event.is_set():
+                            raise LeaseLostError("Renewal interrupted before confirmation") from exc
 
     async def _archive(
         self,
@@ -303,6 +364,9 @@ class TaskWorker:
         job_id: str,
         status: str,
     ) -> None:
+        if self.profile.name == WorkerProfile.TRUSTED_CODEX:
+            await asyncio.to_thread(self.queue.archive_delivery, job, status)
+            return
         await asyncio.to_thread(
             self.queue.archive,
             job_id=job_id,
@@ -539,7 +603,9 @@ async def build_worker() -> TaskWorker:
         is_railway=_is_railway(),
     )
     if profile.requires_chatgpt_auth:
-        plan = await verify_codex_subscription()
+        plan = await asyncio.wait_for(
+            verify_codex_subscription(), timeout=settings.CODEX_LOCAL_TIMEOUT_SECONDS
+        )
         logger.info("Codex subscription preflight passed (plan=%s)", plan)
 
     queue = PostgresTaskQueue(get_db_client(), queue_name=profile.queue_name)

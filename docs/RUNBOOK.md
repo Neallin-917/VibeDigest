@@ -209,6 +209,37 @@ drains at most the configured number of `podcast_supply` jobs, then exits. Do
 not copy `auth.json` into Railway. If the trusted machine is offline, leave the
 durable queue intact; do not redirect catalog work to `video_processing`.
 
+### Trusted batch receipts and lease recovery
+
+The trusted CLI takes an exclusive file lock in the checkout's
+`.reports/podcast-supply-runs/` directory. It cannot exclude consumers running
+in other checkouts or on other machines. Each invocation creates a Markdown
+receipt with a JSON block, written by atomic replacement. It records each claim
+before dispatch and reads back the batch after each processed delivery in a
+read-only, repeatable-read transaction. Empty runs record queue counts.
+
+Check the final exit code, status and `terminal_verified` together. A successful
+nonempty run requires matching job and message IDs, completed handoffs and tasks,
+valid completed English and Chinese summaries, archive entries and no remaining
+live queue entries for those messages. `verified_completed` counts distinct
+messages, including separate retries for different outputs on the same task.
+Check publication separately against `publication_status` and the block reason.
+Configured model names do not establish the actual model. Missing actual model
+data stays unverified and an explicit mismatch fails verification.
+
+Interruption or an incomplete readback exits nonzero. Preserve partial results.
+A hard kill may leave a running receipt. Reconcile against Postgres before
+reporting success. Never manually replay a task or archive from a receipt.
+
+The trusted CLI opens fresh database connections (15-second pg8000 socket
+timeout). Only transient heartbeat connection failures use exponential backoff
+capped at 10 seconds. Recovery stops within 120 seconds or earlier to reserve
+10% of the visibility timeout, capped at 30 seconds. Lease timing starts before
+the claim or renewal, including for scoped backfills. Renewal, retry deferral
+and normal archival lock the original queue row and check its job ID, read
+count and unexpired lease. A lost lease stops the batch. Claims, task writes
+and archives are never automatically replayed by the recovery loop.
+
 ## Health and queue checks
 
 - API `/health` returns `200`.

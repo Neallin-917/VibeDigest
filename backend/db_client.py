@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import sessionmaker, scoped_session
+from sqlalchemy.pool import NullPool
 import json
 import jwt
 from jwt import PyJWKClient
@@ -61,11 +62,18 @@ class DBClient:
 
         if self.db_url:
             try:
-                connect_args = pg8000_connect_args(self.db_url)
-
+                connect_args: dict[str, Any] = dict(pg8000_connect_args(self.db_url))
+                trusted_runner = os.getenv("WORKER_PROFILE") == "trusted_codex"
+                pool_options: dict[str, Any] = {"pool_pre_ping": True, "pool_size": 10, "max_overflow": 20}
+                if trusted_runner:
+                    # Long synthesis leaves pooled sockets idle behind Supavisor.
+                    # Scope fresh, bounded connections to the private batch runner.
+                    pool_options = {"poolclass": NullPool}
+                    if "pg8000" in self.db_url:
+                        connect_args["timeout"] = 15
                 self.engine = create_engine(
                     self.db_url, connect_args=connect_args,
-                    pool_pre_ping=True, pool_size=10, max_overflow=20,
+                    **pool_options,
                 )
                 self.Session = scoped_session(sessionmaker(bind=self.engine))
                 from urllib.parse import urlparse as _urlparse
@@ -123,7 +131,8 @@ class DBClient:
             session.rollback()
             raise e
         finally:
-            session.close()
+            # scoped_session.remove closes the session and drops its thread-local reference.
+            self.Session.remove()
 
     def create_task(
         self,

@@ -9,6 +9,7 @@ while CI continues to use mocks and replay fixtures.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import Any, ClassVar
 
 from langchain_core.callbacks.manager import (
@@ -103,7 +104,22 @@ class CodexLocalChatModel(BaseChatModel):
                 model=self.model_name,
                 sandbox=Sandbox.read_only,
             )
-            result = await thread.run(prompt, sandbox=Sandbox.read_only)
+            # The SDK reads notifications in an executor thread. Cancelling
+            # run() first unregisters its queue before close() can wake that
+            # reader, leaving Python stuck joining the executor at exit.
+            run_task = asyncio.create_task(thread.run(prompt, sandbox=Sandbox.read_only))
+            try:
+                result = await asyncio.shield(run_task)
+            finally:
+                if not run_task.done():
+                    # Keep the notification queue registered until transport
+                    # shutdown wakes its blocking reader. Only then cancel.
+                    try:
+                        await codex.close()
+                    finally:
+                        run_task.cancel()
+                        with contextlib.suppress(asyncio.CancelledError, Exception):
+                            await run_task
 
         if not result.final_response:
             raise RuntimeError("Codex local runner returned no final response")

@@ -10,6 +10,30 @@ from services.task_queue import (
 )
 
 
+def test_renew_delivery_locks_and_checks_the_original_delivery():
+    db = MagicMock()
+    db._execute_query.return_value = [{"msg_id": 9}]
+    queue = PostgresTaskQueue(db, queue_name="podcast_supply")
+    job = QueuedJob(9, 2, {"job_id": "00000000-0000-0000-0000-000000000009"})
+    queue.renew_delivery(job, 300)
+    query, params = db._execute_query.call_args.args
+    assert "FOR UPDATE" in query
+    assert "read_ct = :read_count" in query
+    assert "vt > clock_timestamp()" in query
+    assert "pgmq.set_vt" in query
+    assert params["read_count"] == 2
+    db._execute_query.return_value = []
+    with pytest.raises(RuntimeError, match="lease was lost"):
+        queue.renew_delivery(job, 300)
+
+
+def test_renew_delivery_rejects_unsafe_identifier():
+    queue = PostgresTaskQueue(MagicMock(), queue_name="bad;queue")
+    with pytest.raises(ValueError, match="Invalid queue name"):
+        queue.renew_delivery(QueuedJob(9, 1, {}), 300)
+    queue.db._execute_query.assert_not_called()
+
+
 def test_submit_process_video_uses_atomic_database_boundary():
     db = MagicMock()
     db._execute_query.return_value = [

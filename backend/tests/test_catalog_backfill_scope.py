@@ -68,7 +68,8 @@ def test_read_scopes_native_claim_and_preserves_delivery_metadata(encode_message
         db, task_ids=[TASK_A.upper(), TASK_A], queue_name=queue_name,
     )
 
-    assert queue.read(visibility_timeout_seconds=123) == [QueuedJob(17, 2, message)]
+    with patch("services.catalog_backfill_scope.time.monotonic", return_value=10):
+        assert queue.read(visibility_timeout_seconds=123) == [QueuedJob(17, 2, message, 133)]
     db._execute_query.assert_called_once()
     query, params = db._execute_query.call_args.args
     sql = " ".join(query.split())
@@ -156,7 +157,7 @@ def test_queue_rejects_unsafe_queue_name_before_database_access(queue_name):
 
 
 @pytest.mark.asyncio
-async def test_runner_preserves_configured_queue_when_applying_scope(monkeypatch, capsys):
+async def test_runner_preserves_configured_queue_when_applying_scope(monkeypatch, capsys, tmp_path):
     # Importing the command sets its runtime defaults; contain those environment writes.
     with patch.dict(os.environ):
         from scripts.tasks import process_catalog_supply
@@ -166,9 +167,13 @@ async def test_runner_preserves_configured_queue_when_applying_scope(monkeypatch
     worker.queue = PostgresTaskQueue(db, queue_name="podcast_supply_dev_123")
     worker.profile.name.value = "trusted_codex"
     build = AsyncMock(return_value=worker)
-    drain = AsyncMock(return_value=1)
+    drain = AsyncMock(return_value=0)
     monkeypatch.setattr(process_catalog_supply, "build_worker", build)
     monkeypatch.setattr(process_catalog_supply, "drain_worker", drain)
+    monkeypatch.setattr(process_catalog_supply, "backend_dir", tmp_path / "backend")
+    def verified(receipt, *_):
+        receipt.data["terminal_verified"] = True
+    monkeypatch.setattr(process_catalog_supply.CatalogSupplyReceipt, "verify", verified)
 
     assert await process_catalog_supply.run(4, [TASK_A]) == 0
 

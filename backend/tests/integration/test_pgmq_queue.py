@@ -13,6 +13,7 @@ from sqlalchemy.orm import scoped_session, sessionmaker
 from api.routes.system import TASK_SUBMISSION_READINESS_SQL
 from db_client import DBClient
 from services.catalog_backfill_scope import ScopedCatalogSummaryQueue
+from services.catalog_supply_receipt import CatalogSupplyReceipt
 from services.task_queue import (
     GuestQuotaExceededError,
     PostgresTaskQueue,
@@ -224,7 +225,7 @@ def test_atomic_submit_read_and_archive(pgmq_db: DBClient):
 
 
 def test_podcast_submission_uses_queue_and_publishes_only_after_quality_gate(
-    pgmq_db: DBClient,
+    pgmq_db: DBClient, tmp_path,
 ):
     user_queue_name = f"video_processing_user_{uuid4().hex[:12]}"
     catalog_queue_name = f"podcast_supply_test_{uuid4().hex[:12]}"
@@ -406,6 +407,17 @@ def test_podcast_submission_uses_queue_and_publishes_only_after_quality_gate(
     republished_task = pgmq_db.get_task(submission.task_id)
     assert republished_task is not None
     assert republished_task["publication_status"] == "published"
+
+    receipt = CatalogSupplyReceipt(tmp_path, 1)
+    job = catalog_jobs[0]
+    receipt.record_delivery(job)
+    receipt.verify(pgmq_db.engine, "test", catalog_queue_name)
+    assert not receipt.data["terminal_verified"]
+    catalog = PostgresTaskQueue(pgmq_db, queue_name=catalog_queue_name)
+    catalog.archive_delivery(job, "completed")
+    receipt.verify(pgmq_db.engine, "test", catalog_queue_name)
+    assert receipt.data["terminal_verified"]
+    assert receipt.data["verified_completed"] == 1
 
 
 def test_catalog_task_with_incomplete_summary_stays_out_of_public_library(
@@ -1048,12 +1060,23 @@ def test_scoped_catalog_read_leaves_unrelated_delivery_and_lease_unchanged(pgmq_
     assert deliveries() == after_claim
 
     # The original delivery becomes retryable through the normal PGMQ VT API.
+    assert delivery.lease_deadline is not None
+    queue.renew_delivery(delivery, 600)
+    assert deliveries()[delivery.message_id]["vt"] > after_claim[delivery.message_id]["vt"]
     queue.set_visibility(delivery.message_id, 0)
+    with pytest.raises(RuntimeError, match="lease was lost"):
+        queue.renew_delivery(delivery, 600)
     retried = queue.read(visibility_timeout_seconds=300)
     assert len(retried) == 1
     assert retried[0].message_id == delivery.message_id
     assert retried[0].read_count == delivery.read_count + 1
     assert retried[0].message == delivery.message
+    before_stale = deliveries()
+    with pytest.raises(RuntimeError, match="lease was lost"):
+        queue.renew_delivery(delivery, 600)
+    with pytest.raises(RuntimeError, match="lease was lost"):
+        queue.archive_delivery(delivery, "completed")
+    assert deliveries() == before_stale
     assert deliveries()[unrelated["message_id"]] == before[unrelated["message_id"]]
 
 

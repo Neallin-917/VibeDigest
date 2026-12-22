@@ -119,6 +119,7 @@ describe.skipIf(!enabled)('local follow-up dataset execution (manual verdicts re
       expect(result.parts.every(part => ['text', 'source-url'].includes(part.type))).toBe(true)
       expect(client.finish).toHaveBeenCalledWith(result.parts, result.metadata)
       expect(client.submit).not.toHaveBeenCalled()
+      expect(client.requestSummaryLocale).not.toHaveBeenCalled()
       expect(client.watch).not.toHaveBeenCalled()
       record.technical_checks = 'pass'
     } catch (error) {

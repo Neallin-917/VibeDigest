@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { LandingNav } from "@/components/landing/LandingNav"
-import { buildAlternateLanguages, buildLocalizedPath } from "@/lib/seo"
+import { buildAlternateLanguages, buildLocalizedPath, SITE_URL } from "@/lib/seo"
 
 type Props = {
     params: Promise<{
@@ -118,8 +118,8 @@ export default async function AboutPage(props: Props) {
         "@context": "https://schema.org",
         "@type": "Organization",
         "name": "VibeDigest",
-        "url": "https://vibedigest.io",
-        "logo": "https://vibedigest.io/icon.png",
+        "url": SITE_URL,
+        "logo": `${SITE_URL}/icon.png`,
         "founder": {
             "@type": "Person",
             "name": "Neal Lin"

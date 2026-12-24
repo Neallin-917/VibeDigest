@@ -186,14 +186,14 @@ export default async function RootLayout({
       "@type": "WebSite",
       "name": "VibeDigest",
       "alternateName": ["Vibe Digest", "AI Video Summarizer"],
-      "url": "https://vibedigest.io"
+      "url": SITE_URL
     },
     {
       "@context": "https://schema.org",
       "@type": "Organization",
       "name": "VibeDigest",
-      "url": "https://vibedigest.io",
-      "logo": "https://vibedigest.io/icon.png",
+      "url": SITE_URL,
+      "logo": `${SITE_URL}/icon.png`,
       "sameAs": ["https://twitter.com/vibedigest"]
     },
   ];

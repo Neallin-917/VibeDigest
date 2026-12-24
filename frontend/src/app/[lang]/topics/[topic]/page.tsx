@@ -1,4 +1,4 @@
-import { readLibraryParams } from "@/lib/library-navigation"
+import { libraryCanonicalPath, readLibraryParams, type LibraryParams } from "@/lib/library-navigation"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { LandingNav } from "@/components/landing/LandingNav"
@@ -10,7 +10,7 @@ import { serializeJsonLd } from "@/lib/public-task-seo"
 
 type Props = {
   params: Promise<{ lang: string; topic: string }>
-  searchParams: Promise<{ show?: string | string[]; q?: string | string[]; page?: string | string[] }>
+  searchParams: Promise<LibraryParams>
 }
 
 export function generateStaticParams() {
@@ -19,7 +19,7 @@ export function generateStaticParams() {
   )
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { lang, topic } = await params
   const locale = isLocale(lang) ? lang : DEFAULT_LOCALE
   if (!isPodcastTopic(topic)) {
@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const hub = getTopicHubCopy(locale, topic)
-  const path = `/topics/${hub.slug}`
+  const path = libraryCanonicalPath(`/topics/${hub.slug}`, await searchParams)
 
   return {
     title: hub.title,
@@ -56,7 +56,7 @@ export default async function TopicHubPage({ params, searchParams }: Props) {
 
   const hub = getTopicHubCopy(locale, topic)
   const { source: initialSource, query: initialQuery, page: initialPage } = readLibraryParams(queryState)
-  const canonicalUrl = buildLocalizedPath(locale, `/topics/${hub.slug}`)
+  const canonicalUrl = buildLocalizedPath(locale, libraryCanonicalPath(`/topics/${hub.slug}`, queryState))
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",

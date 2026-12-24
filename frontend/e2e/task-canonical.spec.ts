@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 
 const path = "/tasks/local-demo-latent-space/From-Prediction-to-Simulation%3A-Teaching-AI-to-Shape-the-Future"
-const origin = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || process.env.FRONTEND_URL || "https://vibedigest.io"
+const origin = "https://www.vibedigest.io"
 const from = "/en/topics/research?show=latent-space&q=AI&page=3#episode-local-demo-latent-space"
 const suffix = `?${new URLSearchParams({ from, threadId: "29c0dcda-9ea7-4644-9aba-a2dd749ecf80" })}`
 
@@ -39,4 +39,23 @@ for (const userAgent of ["Mozilla/5.0", "Googlebot"]) {
             }
         })
     }
+}
+
+for (const [url, canonical] of [
+    ["/en/explore?page=5&utm_source=test", "/en/explore?page=5"],
+    ["/zh/topics/product?page=2", "/zh/topics/product?page=2"],
+    ["/en/explore?show=latent-space&page=3", "/en/explore"],
+]) {
+    test(`Googlebot: discovery URLs agree for ${url}`, async ({ request }) => {
+        const response = await request.get(url, { headers: { "user-agent": "Googlebot" }, maxRedirects: 0 })
+        expect(response.status()).toBe(200)
+        const html = await response.text()
+        expect(html).toContain(`<link rel="canonical" href="${origin}${canonical}"/>`)
+        expect(html).toContain(`<meta property="og:url" content="${origin}${canonical}"/>`)
+        for (const lang of ["en", "zh", "x-default"]) {
+            const target = canonical.replace(/^\/(en|zh)/, lang === "zh" ? "/zh" : "/en")
+            expect(html).toMatch(new RegExp(`hrefLang="${lang}" href="${origin}${target.replace("?", "\\?")}"`, "i"))
+        }
+        if (url.includes("/topics/")) expect(html).toContain(`"url":"${origin}${canonical}"`)
+    })
 }

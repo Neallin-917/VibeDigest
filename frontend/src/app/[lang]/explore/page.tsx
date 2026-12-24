@@ -1,4 +1,4 @@
-import { readLibraryParams } from "@/lib/library-navigation"
+import { libraryCanonicalPath, readLibraryParams, type LibraryParams } from "@/lib/library-navigation"
 
 import { ServerCommunityTemplates } from "@/components/templates/ServerCommunityTemplates"
 import { Suspense } from 'react'
@@ -42,13 +42,14 @@ const SEO_COPY: Record<string, { title: string; description: string }> = {
 }
 
 export async function generateMetadata({
-    params,
+    params, searchParams,
 }: {
     params: Promise<{ lang: string }>
+    searchParams: Promise<LibraryParams>
 }): Promise<Metadata> {
     const { lang } = await params
     const meta = SEO_COPY[lang] ?? SEO_COPY.en
-    const path = "/explore"
+    const path = libraryCanonicalPath("/explore", await searchParams)
 
     return {
         title: meta.title,
@@ -74,7 +75,7 @@ export default async function ExplorePage({
     searchParams,
 }: {
     params: Promise<{ lang: string }>
-    searchParams: Promise<{ show?: string | string[]; q?: string | string[]; page?: string | string[] }>
+    searchParams: Promise<LibraryParams>
 }) {
     const [{ lang }, queryState] = await Promise.all([params, searchParams])
     const locale = isLocale(lang) ? lang : DEFAULT_LOCALE

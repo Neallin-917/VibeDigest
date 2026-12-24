@@ -1,3 +1,4 @@
+import { SITE_URL } from "@/lib/seo"
 import {
   customerPlanCatalog,
   type Translator,
@@ -20,7 +21,7 @@ export function buildSoftwareApplicationSchema(t: Translator) {
     applicationCategory: "ProductivityApplication",
     applicationSubCategory: "AI Video Summarizer",
     operatingSystem: "Web",
-    url: "https://vibedigest.io",
+    url: SITE_URL,
     offers: [
       {
         "@type": "Offer",

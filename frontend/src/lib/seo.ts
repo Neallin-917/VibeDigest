@@ -1,11 +1,7 @@
 import { DEFAULT_LOCALE, LOCALE_DATE_TAG, SUPPORTED_LOCALES, type Locale } from "@/lib/i18n"
-import { env } from "@/env"
 
-export const SITE_URL =
-  env.NEXT_PUBLIC_APP_URL ||
-  env.NEXT_PUBLIC_BASE_URL ||
-  env.FRONTEND_URL ||
-  "https://vibedigest.io"
+// Keep public discovery URLs independent of deployment and OAuth callback origins.
+export const SITE_URL = "https://www.vibedigest.io"
 
 const normalizePath = (path: string) => {
   if (!path || path === "/") return ""

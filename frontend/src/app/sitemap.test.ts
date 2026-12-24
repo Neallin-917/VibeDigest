@@ -1,12 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 
-vi.mock("@/env", () => ({
-  env: {
-    NEXT_PUBLIC_APP_URL: undefined,
-    NEXT_PUBLIC_BASE_URL: undefined,
-    FRONTEND_URL: undefined,
-  },
-}))
 
 const supabaseMocks = vi.hoisted(() => {
   const query: Record<string, ReturnType<typeof vi.fn>> = {}
@@ -81,18 +74,18 @@ describe("public discovery metadata", () => {
     expect(entries).toHaveLength(
       (STATIC_SITEMAP_PATHS.length + TOPIC_SITEMAP_PATHS.length) * SUPPORTED_LOCALES.length + 1,
     )
-    expect(entries.some((entry) => entry.url === "https://vibedigest.io/en/topics/agents")).toBe(true)
-    expect(entries.some((entry) => entry.url === "https://vibedigest.io/zh/topics/agents")).toBe(true)
+    expect(entries.some((entry) => entry.url === "https://www.vibedigest.io/en/topics/agents")).toBe(true)
+    expect(entries.some((entry) => entry.url === "https://www.vibedigest.io/zh/topics/agents")).toBe(true)
     const englishTask = entries.find((entry) => entry.url.includes("/en/tasks/task-123/"))
     expect(englishTask).toMatchObject({
-      url: "https://vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
+      url: "https://www.vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
       lastModified: new Date("2026-08-30T10:00:00.000Z"),
       changeFrequency: "monthly",
       priority: 0.6,
       alternates: {
         languages: {
-          en: "https://vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
-          "x-default": "https://vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
+          en: "https://www.vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
+          "x-default": "https://www.vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
         },
       },
     })
@@ -160,11 +153,11 @@ describe("public discovery metadata", () => {
 
     const taskEntries = entries.filter((entry) => entry.url.includes("/tasks/task-bilingual/"))
     expect(taskEntries.map((entry) => entry.url)).toEqual([
-      "https://vibedigest.io/en/tasks/task-bilingual/Bilingual-digest",
-      "https://vibedigest.io/zh/tasks/task-bilingual/Bilingual-digest",
+      "https://www.vibedigest.io/en/tasks/task-bilingual/Bilingual-digest",
+      "https://www.vibedigest.io/zh/tasks/task-bilingual/Bilingual-digest",
     ])
     expect(taskEntries[0]?.alternates?.languages?.["x-default"]).toBe(
-      "https://vibedigest.io/en/tasks/task-bilingual/Bilingual-digest"
+      "https://www.vibedigest.io/en/tasks/task-bilingual/Bilingual-digest"
     )
   })
 
@@ -187,7 +180,7 @@ describe("public discovery metadata", () => {
         allow: "/",
         disallow: ["/api/", "/admin/"],
       },
-      sitemap: "https://vibedigest.io/sitemap.xml",
+      sitemap: "https://www.vibedigest.io/sitemap.xml",
     })
   })
 

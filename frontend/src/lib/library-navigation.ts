@@ -1,7 +1,7 @@
 import { isLocale, type Locale } from "@/lib/i18n"
 import { isPodcastTopic } from "@/lib/topic-hubs"
 
-type LibraryParams = { show?: string | string[]; q?: string | string[]; page?: string | string[] }
+export type LibraryParams = { show?: string | string[]; q?: string | string[]; page?: string | string[] }
 
 export function readLibraryParams(params: LibraryParams | URLSearchParams) {
   function single(key: keyof LibraryParams) {
@@ -16,6 +16,12 @@ export function readLibraryParams(params: LibraryParams | URLSearchParams) {
     query: single("q").slice(0, 120).trim(),
     page: Number.isFinite(page) ? Math.max(1, Math.min(page, 20)) : 1,
   }
+}
+
+export function libraryCanonicalPath(path: string, params: LibraryParams) {
+  const { source, query, page } = readLibraryParams(params)
+  if (source !== "all" || query || page === 1 || params.page !== String(page)) return path
+  return buildLibraryHref(path, "all", "", page)
 }
 
 export function buildLibraryHref(pathname: string, sourceId: string, query: string, page: number) {

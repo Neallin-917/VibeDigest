@@ -10,6 +10,11 @@ the browser experience and small session-aware BFF routes. Postgres remains
 the task-state authority and Supabase Realtime remains the only live task
 transport.
 
+Public metadata, JSON-LD, sitemap and robots use the production origin in
+`src/lib/seo.ts` independently of authentication settings. Explore and topic
+pages share `libraryCanonicalPath` for unfiltered pagination. Searches, filters
+and page one point to the collection root.
+
 The data flow is intentionally singular:
 
 ```text

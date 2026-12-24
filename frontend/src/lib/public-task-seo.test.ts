@@ -1,12 +1,5 @@
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
-vi.mock("@/env", () => ({
-  env: {
-    NEXT_PUBLIC_APP_URL: undefined,
-    NEXT_PUBLIC_BASE_URL: undefined,
-    FRONTEND_URL: undefined,
-  },
-}))
 import {
   buildPublicTaskJsonLd,
   buildPublicTaskMetadata,
@@ -60,12 +53,12 @@ describe("public task SEO", () => {
 
     expect(metadata.title).toBe(expectedTitle)
     expect(metadata.alternates?.canonical).toBe(
-      `https://vibedigest.io/${locale}/tasks/task-123/Agent-Systems-in-Production`,
+      `https://www.vibedigest.io/${locale}/tasks/task-123/Agent-Systems-in-Production`,
     )
     expect(metadata.alternates?.languages).toMatchObject({
-      en: "https://vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
-      zh: "https://vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
-      "x-default": "https://vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
+      en: "https://www.vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
+      zh: "https://www.vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
+      "x-default": "https://www.vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
     })
     expect(metadata.openGraph).toMatchObject({
       type: "article",
@@ -109,11 +102,11 @@ describe("public task SEO", () => {
     )
     expect(metadata.description).not.toContain("中文摘要")
     expect(metadata.alternates?.canonical).toBe(
-      "https://vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
+      "https://www.vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
     )
     expect(metadata.alternates?.languages).toMatchObject({
-      zh: "https://vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
-      "x-default": "https://vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
+      zh: "https://www.vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
+      "x-default": "https://www.vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
     })
     expect(metadata.robots).toMatchObject({ index: false, follow: false, noarchive: true })
   })
@@ -146,7 +139,7 @@ describe("public task SEO", () => {
   })
 
   it("describes the digest as an Article based on the source, without publishing a transcript or fake media URL", () => {
-    const canonicalUrl = "https://vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production"
+    const canonicalUrl = "https://www.vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production"
     const jsonLd = buildPublicTaskJsonLd({
       task: publicTask,
       locale: "en",
@@ -176,7 +169,7 @@ describe("public task SEO", () => {
     const jsonLd = buildPublicTaskJsonLd({
       task: publicTask,
       locale: "zh",
-      canonicalUrl: "https://vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
+      canonicalUrl: "https://www.vibedigest.io/zh/tasks/task-123/Agent-Systems-in-Production",
       description: "A source-grounded summary.",
       contentLanguage: "unknown",
     })
@@ -192,7 +185,7 @@ describe("public task SEO", () => {
         published_at: "2026-08-30T10:00:00.000Z",
       },
       locale: "en",
-      canonicalUrl: "https://vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
+      canonicalUrl: "https://www.vibedigest.io/en/tasks/task-123/Agent-Systems-in-Production",
       description: "A source-grounded summary.",
       contentLanguage: "ko",
       contentModifiedAt: "2026-08-31T10:00:00.000Z",

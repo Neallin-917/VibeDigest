@@ -69,13 +69,13 @@ export default async function FAQPage(props: Props) {
                 "@type": "ListItem",
                 "position": 1,
                 "name": t("faq.homeBreadcrumb"),
-                "item": `https://vibedigest.io/${locale}`
+                "item": buildLocalizedPath(locale, "")
             },
             {
                 "@type": "ListItem",
                 "position": 2,
                 "name": t("faq.breadcrumb"),
-                "item": `https://vibedigest.io/${locale}/faq`
+                "item": buildLocalizedPath(locale, "/faq")
             }
         ]
     }

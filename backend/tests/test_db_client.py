@@ -2,6 +2,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 from uuid import UUID
 import os
+from sqlalchemy.exc import DBAPIError
 from db_client import DBClient
 
 
@@ -51,6 +52,103 @@ def db_client_instance(mock_engine, mock_session):
         # Ensure session factory returns our mock session
         client.Session = MagicMock(return_value=mock_session)
         return client
+
+
+def _database_error(code, field="pg8000"):
+    original = Exception({"M": "private-detail"})
+    if field == "pg8000":
+        original.args[0]["C"] = code
+    else:
+        setattr(original, field, code)
+    return DBAPIError("SELECT private_command(:token)", {"token": "private-token"}, original)
+
+
+def _probe(row=None):
+    response = MagicMock()
+    response.mappings.return_value.first.return_value = row
+    return response
+
+
+@pytest.mark.parametrize("field", ["pgcode", "sqlstate", "pg8000"])
+def test_execute_query_retries_read_only_after_rollback(
+    db_client_instance, mock_session, caplog, field
+):
+    error = _database_error("25006", field)
+    result = MagicMock(returns_rows=True)
+    result.__iter__.return_value = [MagicMock(_mapping={"id": 7})]
+    mock_session.execute.side_effect = [error, _probe(), result]
+
+    with caplog.at_level("DEBUG", logger="db_client"):
+        rows = db_client_instance._execute_query(error.statement, error.params)
+
+    assert rows == [{"id": 7}]
+    assert [call[0] for call in mock_session.method_calls] == [
+        "execute", "rollback", "execute", "execute", "commit",
+    ]
+    calls = mock_session.execute.call_args_list
+    assert "transaction_read_only" in str(calls[1].args[0])
+    for attempt in (calls[0], calls[-1]):
+        assert str(attempt.args[0]) == error.statement
+        assert attempt.args[1] == error.params
+    db_client_instance.Session.assert_called_once_with()
+    db_client_instance.Session.remove.assert_called_once_with()
+    assert "25006" in caplog.text
+    assert "private_command" not in caplog.text
+    assert "private-token" not in caplog.text
+    assert "private-detail" not in caplog.text
+
+
+def test_execute_query_stops_after_second_read_only_error(db_client_instance, mock_session):
+    second = _database_error("25006")
+    mock_session.execute.side_effect = [_database_error("25006"), _probe(), second]
+    with pytest.raises(DBAPIError) as caught:
+        db_client_instance._execute_query(second.statement, second.params)
+    assert caught.value is second
+    assert [call[0] for call in mock_session.method_calls] == [
+        "execute", "rollback", "execute", "execute", "rollback",
+    ]
+    db_client_instance.Session.remove.assert_called_once_with()
+
+
+def test_retry_skips_stale_session_without_changing_settings(db_client_instance, mock_session):
+    stale = {"pid": 42, "source": "session", "reset_val": "off"}
+    mock_session.execute.side_effect = [
+        _database_error("25006"), _probe(stale), _probe(), MagicMock(returns_rows=False),
+    ]
+    assert db_client_instance._execute_query("INSERT INTO sample DEFAULT VALUES") == []
+    assert mock_session.rollback.call_count == 2
+    assert mock_session.commit.call_count == 1
+    assert [str(call.args[0]).strip().split()[0] for call in mock_session.execute.call_args_list] == [
+        "INSERT", "SELECT", "SELECT", "INSERT",
+    ]
+
+
+@pytest.mark.parametrize("source,probes", [("session", 2), ("database", 1), ("user", 1)])
+def test_persistent_read_only_fails_closed(db_client_instance, mock_session, source, probes):
+    error = _database_error("25006")
+    probe = _probe({"pid": 42, "source": source, "reset_val": "off"})
+    mock_session.execute.side_effect = [error] + [probe] * probes
+    with pytest.raises(DBAPIError) as caught:
+        db_client_instance._execute_query(error.statement, error.params)
+    assert caught.value is error
+    assert mock_session.execute.call_count == probes + 1
+    mock_session.commit.assert_not_called()
+    db_client_instance.Session.remove.assert_called_once_with()
+
+
+@pytest.mark.parametrize("stage", ["execute", "commit", "rollback"])
+def test_execute_query_never_replays_other_failures(db_client_instance, mock_session, stage):
+    if stage == "rollback":
+        mock_session.execute.side_effect = _database_error("25006")
+    failure = _database_error("08006" if stage == "execute" else "25006")
+    getattr(mock_session, stage).side_effect = failure
+
+    with pytest.raises(DBAPIError) as caught:
+        db_client_instance._execute_query(failure.statement, failure.params)
+    assert caught.value is failure
+    mock_session.execute.assert_called_once()
+    assert mock_session.commit.call_count == int(stage == "commit")
+    db_client_instance.Session.remove.assert_called_once_with()
 
 
 def test_get_output_normalizes_driver_uuid_ids_without_mutating_row(db_client_instance):

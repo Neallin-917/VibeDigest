@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.exc import DBAPIError
 
-from db_client import DBClient
+from db_client import DBClient, postgres_sqlstate
 from dependencies import get_db_client
 from services.agent_turns import AgentTurns
 
@@ -132,13 +132,9 @@ def _execute(callback, *, request_id: str | None = None):
     try:
         return callback()
     except DBAPIError as exc:
-        code = getattr(exc.orig, "pgcode", None) or getattr(exc.orig, "sqlstate", None)
-        # pg8000 (the product driver) carries PostgreSQL fields in args[0].
-        # Psycopg-style attributes alone would misclassify conflicts as outages.
-        details = getattr(exc.orig, "args", ())
-        if not code and details and isinstance(details[0], dict):
-            code = details[0].get("C")
+        code = postgres_sqlstate(exc)
         if code == "42501":
+            details = getattr(exc.orig, "args", ())
             message = (
                 details[0].get("M")
                 if details and isinstance(details[0], dict)

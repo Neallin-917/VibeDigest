@@ -185,7 +185,7 @@ rollback; do not “fix” it by shipping a client that skips certificate checks
 
 ## Podcast discovery schedule
 
-The cron runs every six hours in UTC. Each pass looks back seven days and
+The cron runs daily at 12:00 UTC (20:00 Beijing time). Each pass looks back seven days and
 enqueues at most four recent episodes, then advances one resumable historical
 window and enqueues at most one older episode. `config/podcast-sources.json` is
 the reviewed source of truth; recent discovery requires

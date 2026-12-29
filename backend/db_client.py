@@ -3,7 +3,7 @@ import logging
 from typing import Dict, Any, List, Optional
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 from sqlalchemy.orm import sessionmaker, scoped_session
 from sqlalchemy.pool import NullPool
 import json
@@ -15,6 +15,15 @@ from utils.error_messages import sanitize_error_message
 
 # Configure logging
 logger = logging.getLogger(__name__)
+
+
+def postgres_sqlstate(exc: DBAPIError) -> str | None:
+    code = getattr(exc.orig, "pgcode", None) or getattr(exc.orig, "sqlstate", None)
+    details = getattr(exc.orig, "args", ())
+    if not code and details and isinstance(details[0], dict):  # pg8000
+        code = details[0].get("C")
+    return code
+
 
 def _normalize_error_for_storage(error: str) -> str:
     if error == "":
@@ -120,7 +129,37 @@ class DBClient:
 
         session = self.Session()
         try:
-            result = session.execute(text(query_str), params or {})
+            statement = text(query_str)
+            try:
+                result = session.execute(statement, params or {})
+            except DBAPIError as exc:
+                if postgres_sqlstate(exc) != "25006":
+                    raise
+                # A transaction pool may assign a different backend after rollback.
+                # Retry only a rejected statement, never an ambiguous commit.
+                session.rollback()
+                logger.warning("Postgres rejected a read-only transaction (25006), retrying once")
+                # A transaction pool can hand the same read-only backend back.
+                # Inspect inside the retry transaction so the next statement
+                # stays on that backend. Never change a database/role policy.
+                probe = text("""
+                    SELECT pg_backend_pid() AS pid, source, reset_val
+                    FROM pg_settings
+                    WHERE name = 'default_transaction_read_only'
+                      AND current_setting('transaction_read_only') = 'on'
+                """)
+                for checkout in range(2):
+                    readonly = session.execute(probe).mappings().first()
+                    if readonly is None:
+                        break
+                    logger.warning(
+                        "Read-only retry backend pid=%s source=%s reset=%s",
+                        readonly["pid"], readonly["source"], readonly["reset_val"],
+                    )
+                    if checkout or readonly["source"] != "session" or readonly["reset_val"] != "off":
+                        raise
+                    session.rollback()
+                result = session.execute(statement, params or {})
             session.commit()
 
             # Try to return dicts if it's a SELECT or RETURNING

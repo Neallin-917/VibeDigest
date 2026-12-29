@@ -159,12 +159,16 @@ def test_task_submission_database_contract_is_ready_after_migrations(
     ]
 
 
-def test_atomic_submit_read_and_archive(pgmq_db: DBClient):
+@pytest.mark.parametrize("read_only_first", [False, True])
+def test_atomic_submit_read_and_archive(pgmq_db: DBClient, read_only_first: bool):
     queue_name = f"video_processing_test_{uuid4().hex[:12]}"
     _create_queue(pgmq_db, queue_name)
     queue = PostgresTaskQueue(pgmq_db, queue_name=queue_name)
     video_url = f"https://example.com/video/{uuid4()}"
 
+    # Inject a real 25006 on the first transaction only, as a pooler can.
+    if read_only_first:
+        pgmq_db.Session().execute(text("SET TRANSACTION READ ONLY"))
     submission = queue.submit_process_video(
         video_url=video_url,
         user_id=AUTH_USER_ID,
@@ -196,11 +200,14 @@ def test_atomic_submit_read_and_archive(pgmq_db: DBClient):
         "summary",
     }
 
+    if read_only_first:
+        pgmq_db.Session().execute(text("SET TRANSACTION READ ONLY"))
     jobs = queue.read(
         visibility_timeout_seconds=30,
         max_poll_seconds=1,
     )
     assert len(jobs) == 1
+    assert jobs[0].read_count == 1
     assert jobs[0].message == {
         "version": 1,
         "kind": "process_video",
